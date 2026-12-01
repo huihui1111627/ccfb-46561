@@ -1,0 +1,688 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>块存储卷管理器 · 多系统共享存储模拟平台</title>
+<style>
+:root{
+  --bg:#0a1120; --panel:#121d31; --panel2:#182740; --border:#263756;
+  --text:#e7eefb; --muted:#93a7c6; --faint:#64789c;
+  --blue:#3b82f6; --cyan:#22d3ee; --green:#34d399; --amber:#fbbf24;
+  --red:#f87171; --purple:#a78bfa; --pink:#f472b6;
+  --shadow:0 10px 30px rgba(0,0,0,.35);
+}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0}
+body{
+  background:radial-gradient(1200px 600px at 80% -10%,#16264a 0%,var(--bg) 55%) fixed;
+  color:var(--text); font:14px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+}
+a{color:var(--cyan);text-decoration:none}
+.wrap{max-width:1600px;margin:0 auto;padding:18px 20px 60px}
+header.top{display:flex;align-items:center;gap:16px;flex-wrap:wrap;margin-bottom:14px}
+.logo{width:42px;height:42px;border-radius:12px;background:linear-gradient(135deg,#3b82f6,#22d3ee);display:grid;place-items:center;font-size:22px;box-shadow:var(--shadow)}
+h1{font-size:20px;margin:0;letter-spacing:.5px}
+.subtitle{color:var(--muted);font-size:12.5px;margin-top:2px}
+.top-actions{margin-left:auto;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.pill{display:inline-flex;align-items:center;gap:7px;padding:6px 12px;border-radius:999px;border:1px solid var(--border);background:var(--panel);font-size:12.5px;color:var(--muted)}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--faint)}
+.dot.live{background:var(--green);box-shadow:0 0 0 4px rgba(52,211,153,.15);animation:pulse 1.6s infinite}
+.dot.paused{background:var(--amber)}
+.dot.err{background:var(--red)}
+@keyframes pulse{50%{box-shadow:0 0 0 7px rgba(52,211,153,0)}}
+.btn{appearance:none;border:1px solid var(--border);background:var(--panel2);color:var(--text);padding:8px 14px;border-radius:10px;font-size:13px;cursor:pointer;transition:.15s;display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.btn:hover{border-color:#3d557e;background:#1d2f4e}
+.btn:disabled{opacity:.55;cursor:not-allowed}
+.btn.primary{background:linear-gradient(135deg,#2563eb,#0ea5e9);border-color:transparent;color:#fff;font-weight:600}
+.btn.primary:hover{filter:brightness(1.1)}
+.btn.danger{color:#fecaca;border-color:#5b2733;background:#331824}
+.btn.danger:hover{background:#4a1f2e}
+.btn.good{color:#a7f3d0;border-color:#1f5138;background:#123026}
+.btn.sm{padding:4px 9px;font-size:12px;border-radius:8px}
+.btn.ghost{background:transparent}
+.card{background:linear-gradient(180deg,rgba(24,39,64,.85),rgba(18,29,49,.9));border:1px solid var(--border);border-radius:16px;padding:16px;box-shadow:var(--shadow)}
+.card h2{font-size:14.5px;margin:0 0 12px;display:flex;align-items:center;gap:8px;font-weight:650}
+.card h2 .hint{font-weight:400;font-size:12px;color:var(--faint)}
+.grid-kpi{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:12px;margin-bottom:14px}
+@media(max-width:1280px){.grid-kpi{grid-template-columns:repeat(3,1fr)}}
+@media(max-width:760px){.grid-kpi{grid-template-columns:repeat(2,1fr)}}
+.kpi{padding:14px 16px;border-radius:14px;border:1px solid var(--border);background:var(--panel);position:relative;overflow:hidden}
+.kpi .label{color:var(--muted);font-size:12.5px;display:flex;align-items:center;gap:6px}
+.kpi .value{font-size:24px;font-weight:700;margin-top:6px;font-variant-numeric:tabular-nums;letter-spacing:.3px}
+.kpi .sub{font-size:11.5px;color:var(--faint);margin-top:4px;font-variant-numeric:tabular-nums}
+.kpi .ico{position:absolute;right:12px;top:12px;font-size:20px;opacity:.5}
+.kpi.warn .value{color:var(--amber)} .kpi.crit .value{color:var(--red)} .kpi.ok .value{color:var(--green)}
+.bar{height:8px;background:#0b1526;border-radius:99px;overflow:hidden;margin-top:9px;position:relative}
+.bar>i{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,#3b82f6,#22d3ee);transition:width .5s}
+.bar.warn>i{background:linear-gradient(90deg,#d97706,#fbbf24)}
+.bar.crit>i{background:linear-gradient(90deg,#dc2626,#f87171)}
+.bar .mark{position:absolute;top:-2px;bottom:-2px;width:2px;background:rgba(255,255,255,.55)}
+.grid-main{display:grid;grid-template-columns:minmax(0,1.85fr) minmax(330px,1fr);gap:14px;margin-bottom:14px}
+@media(max-width:1100px){.grid-main{grid-template-columns:1fr}}
+.stack{display:flex;flex-direction:column;gap:14px;min-width:0}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+@media(max-width:900px){.row2{grid-template-columns:1fr}}
+canvas.chart{width:100%;height:250px;display:block}
+.legend{display:flex;flex-wrap:wrap;gap:8px;margin:2px 0 10px}
+.chip{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--muted);border:1px solid var(--border);background:var(--panel2);padding:3px 10px;border-radius:999px;cursor:pointer;user-select:none}
+.chip.off{opacity:.38;text-decoration:line-through}
+.chip i{width:10px;height:10px;border-radius:3px;display:inline-block}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th{text-align:left;color:var(--faint);font-weight:600;font-size:11.5px;letter-spacing:.5px;padding:8px 8px;border-bottom:1px solid var(--border);white-space:nowrap}
+td{padding:9px 8px;border-bottom:1px solid rgba(38,55,86,.55);vertical-align:middle}
+tr:last-child td{border-bottom:none}
+tbody tr:hover{background:rgba(59,130,246,.06)}
+.tbl-scroll{overflow-x:auto}
+.badge{display:inline-block;padding:2px 9px;border-radius:999px;font-size:11.5px;font-weight:600;white-space:nowrap}
+.badge.blue{background:rgba(59,130,246,.16);color:#93c5fd;border:1px solid rgba(59,130,246,.35)}
+.badge.cyan{background:rgba(34,211,238,.13);color:#67e8f9;border:1px solid rgba(34,211,238,.3)}
+.badge.green{background:rgba(52,211,153,.13);color:#6ee7b7;border:1px solid rgba(52,211,153,.3)}
+.badge.amber{background:rgba(251,191,36,.13);color:#fcd34d;border:1px solid rgba(251,191,36,.3)}
+.badge.red{background:rgba(248,113,113,.14);color:#fca5a5;border:1px solid rgba(248,113,113,.35)}
+.badge.purple{background:rgba(167,139,250,.15);color:#c4b5fd;border:1px solid rgba(167,139,250,.35)}
+.badge.gray{background:rgba(147,167,198,.12);color:var(--muted);border:1px solid var(--border)}
+.vol-name{font-weight:650}
+.vol-sub{font-size:11.5px;color:var(--faint);margin-top:1px}
+.mini-bar{width:110px;height:7px;margin-top:4px}
+.acts{display:flex;gap:5px;justify-content:flex-end}
+.alarms{display:flex;flex-direction:column;gap:9px;max-height:300px;overflow:auto}
+.alarm{border-radius:12px;padding:11px 13px;border:1px solid}
+.alarm.critical{background:rgba(220,38,38,.12);border-color:rgba(248,113,113,.45)}
+.alarm.warn{background:rgba(217,119,6,.1);border-color:rgba(251,191,36,.4)}
+.alarm.info{background:rgba(59,130,246,.1);border-color:rgba(59,130,246,.35)}
+.alarm .t{font-weight:700;font-size:13px;display:flex;gap:8px;align-items:center}
+.alarm .m{font-size:12.5px;color:var(--muted);margin-top:4px}
+.alarm .tm{font-size:11px;color:var(--faint);margin-left:auto}
+.ok-line{color:var(--green);font-size:13px;padding:10px;border:1px dashed rgba(52,211,153,.4);border-radius:12px;text-align:center}
+.event-list{max-height:330px;overflow:auto;display:flex;flex-direction:column;gap:0}
+.event{display:flex;gap:10px;padding:9px 4px;border-bottom:1px solid rgba(38,55,86,.5);font-size:12.5px}
+.event .time{color:var(--faint);font-variant-numeric:tabular-nums;white-space:nowrap;padding-top:1px}
+.event .msg{color:var(--text)}
+.event .k{flex:none}
+.disk-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px}
+.disk{border:1px solid var(--border);border-radius:12px;padding:13px;background:var(--panel2)}
+.disk .dh{display:flex;justify-content:space-between;align-items:center;font-weight:650}
+.disk .ds{font-size:12px;color:var(--muted);margin-top:6px;display:flex;justify-content:space-between;font-variant-numeric:tabular-nums}
+.job{border:1px solid rgba(251,191,36,.3);background:rgba(251,191,36,.06);border-radius:12px;padding:11px 13px;margin-bottom:9px}
+.job .jh{display:flex;justify-content:space-between;font-size:13px;font-weight:600}
+.job .js{font-size:12px;color:var(--muted);margin-top:5px;font-variant-numeric:tabular-nums}
+.form-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;align-items:end}
+label.f{display:flex;flex-direction:column;gap:5px;font-size:12px;color:var(--muted)}
+input,select{background:#0c1729;border:1px solid var(--border);border-radius:9px;color:var(--text);padding:9px 11px;font-size:13px;outline:none;width:100%}
+input:focus,select:focus{border-color:var(--blue);box-shadow:0 0 0 3px rgba(59,130,246,.18)}
+.checkline{flex-direction:row;align-items:center;gap:8px;justify-content:flex-start;padding-bottom:9px}
+.checkline input{width:auto}
+.cmp-bars{display:flex;flex-direction:column;gap:10px;margin:14px 0}
+.cmp-row{display:grid;grid-template-columns:96px 1fr 210px;gap:12px;align-items:center;font-size:12.5px}
+@media(max-width:820px){.cmp-row{grid-template-columns:70px 1fr;}.cmp-row .cv{grid-column:2}}
+.cmp-track{height:22px;background:#0b1526;border-radius:8px;overflow:hidden;position:relative}
+.cmp-fill{height:100%;border-radius:8px;background:linear-gradient(90deg,#2563eb,#22d3ee);display:flex;align-items:center;justify-content:flex-end;padding-right:8px;font-size:11px;color:#06222e;font-weight:700;min-width:2px;transition:width .6s}
+.cmp-meta{color:var(--muted);text-align:right;font-variant-numeric:tabular-nums}
+.cmp-meta b{color:var(--text)}
+.modal-mask{position:fixed;inset:0;background:rgba(3,8,18,.72);backdrop-filter:blur(4px);display:none;align-items:flex-start;justify-content:center;padding:40px 16px;z-index:50;overflow:auto}
+.modal-mask.show{display:flex}
+.modal{background:var(--panel);border:1px solid var(--border);border-radius:18px;width:100%;max-width:560px;box-shadow:var(--shadow);padding:22px}
+.modal.wide{max-width:980px}
+.modal h3{margin:0 0 16px;font-size:17px}
+.modal-foot{display:flex;justify-content:flex-end;gap:10px;margin-top:18px}
+.toasts{position:fixed;right:18px;bottom:18px;display:flex;flex-direction:column;gap:9px;z-index:80}
+.toast{background:var(--panel2);border:1px solid var(--border);border-left:4px solid var(--blue);border-radius:11px;padding:11px 15px;font-size:13px;box-shadow:var(--shadow);max-width:380px;animation:slidein .25s}
+.toast.ok{border-left-color:var(--green)} .toast.err{border-left-color:var(--red)} .toast.warn{border-left-color:var(--amber)}
+@keyframes slidein{from{transform:translateX(30px);opacity:0}to{transform:none;opacity:1}}
+.suite-pass{color:var(--green)} .suite-fail{color:var(--red)}
+.scn{border:1px solid var(--border);border-radius:12px;margin-bottom:12px;overflow:hidden}
+.scn>summary{cursor:pointer;padding:12px 15px;display:flex;gap:10px;align-items:center;list-style:none;background:var(--panel2)}
+.scn>summary::-webkit-details-marker{display:none}
+.scn .body{padding:12px 15px;max-height:340px;overflow:auto}
+.scn table{font-size:12px}
+.progress-script{height:6px;background:#0b1526;border-radius:99px;overflow:hidden;margin-top:8px}
+.progress-script>i{display:block;height:100%;background:linear-gradient(90deg,var(--purple),var(--cyan));transition:width .4s}
+.note{font-size:12px;color:var(--faint);margin-top:8px;line-height:1.6}
+.kv{display:flex;gap:8px;flex-wrap:wrap;font-size:12px;color:var(--muted);margin-top:6px}
+.kv span{background:var(--panel2);border:1px solid var(--border);border-radius:8px;padding:2px 9px}
+footer{color:var(--faint);font-size:12px;text-align:center;margin-top:26px;line-height:1.8}
+.mono{font-variant-numeric:tabular-nums}
+.right{text-align:right}
+.hidden{display:none!important}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <div class="logo">▤</div>
+    <div>
+      <h1>块存储卷管理器 <span style="font-size:13px;color:var(--cyan);font-weight:600">Block Volume Manager</span></h1>
+      <div class="subtitle">县电视台 · 播出 / 制作 / 收录 / 应急广播 多系统共享存储池模拟 —— 超配准入 · 单位对比 · 比例摊盘 · 自动扩容 · 后台回收 · 保障写入 · 记账告警</div>
+    </div>
+    <div class="top-actions">
+      <span class="pill" id="simPill"><span class="dot" id="simDot"></span><span id="simText">模拟初始化…</span></span>
+      <button class="btn" id="btnPause">⏸ 暂停</button>
+      <button class="btn" id="btnStep">⏭ 单步</button>
+      <button class="btn" id="btnReset">↻ 重置脚本</button>
+      <button class="btn primary" id="btnSelftest">✔ 运行固定种子自测</button>
+    </div>
+  </header>
+
+  <div id="alarmStrip" style="margin-bottom:14px"></div>
+
+  <section class="grid-kpi" id="kpis"></section>
+
+  <div class="grid-main">
+    <div class="stack">
+      <div class="card">
+        <h2>📈 存储池空间趋势 <span class="hint">容量随自动扩容阶跃增长；已用含数据与记账</span></h2>
+        <div class="legend" id="poolLegend"></div>
+        <canvas class="chart" id="poolChart"></canvas>
+      </div>
+      <div class="card">
+        <h2>📊 各卷实际占用趋势 <span class="hint">点击图例可开关曲线；纵轴为实际占用字节（含分配单位取整）</span></h2>
+        <div class="legend" id="volLegend"></div>
+        <canvas class="chart" id="volChart"></canvas>
+      </div>
+
+      <div class="card">
+        <h2>🗂 卷管理 <span class="hint">所有卷声称大小可远大于实际占用；新建/调大受超配上限约束</span>
+          <span style="margin-left:auto"><button class="btn primary sm" id="btnCreate">＋ 新建卷</button></span>
+        </h2>
+        <div id="jobsBox"></div>
+        <div class="tbl-scroll">
+          <table>
+            <thead><tr>
+              <th>卷 / 所属系统</th><th>模式</th><th>分配单位</th><th>声称大小</th>
+              <th>实际占用</th><th style="text-align:right">操作</th>
+            </tr></thead>
+            <tbody id="volBody"></tbody>
+          </table>
+        </div>
+        <div class="note">模拟环境采用 MiB 级缩比容量与真实内存后备块，记账/分配/回收逻辑与生产实现完全一致；固定种子保证每次重启脚本流程可复现。</div>
+      </div>
+
+      <div class="card">
+        <h2>🧮 分配单位对比 <span class="hint">同一份固定写入计划，在不同分配单位下各实际占多少（含读回校验）</span></h2>
+        <div class="form-grid">
+          <label class="f">逻辑范围 (MiB)<input id="cmpRange" type="number" value="32" min="1" max="512"></label>
+          <label class="f">写入次数<input id="cmpWrites" type="number" value="240" min="10" max="2000"></label>
+          <label class="f">随机种子<input id="cmpSeed" type="number" value="20261202"></label>
+          <button class="btn primary" id="btnCompare">运行对比</button>
+        </div>
+        <div id="cmpResult"><div class="note">点击「运行对比」：将用完全相同的偏移/长度/数据在 5 种分配单位上各跑一遍，并与稠密参照逐字节比对。</div></div>
+      </div>
+    </div>
+
+    <div class="stack">
+      <div class="card">
+        <h2>🚨 活动告警</h2>
+        <div class="alarms" id="alarmBox"></div>
+      </div>
+      <div class="card">
+        <h2>📜 事件流 <span class="hint">建卷/拒配/扩容/删除/回收/告警</span></h2>
+        <div class="event-list" id="eventBox"></div>
+      </div>
+      <div class="card">
+        <h2>⚙️ 策略配置 <span class="hint">运行时生效</span></h2>
+        <div class="form-grid">
+          <label class="f">超配比例上限 (×)<input id="cfgOC" type="number" step="0.1" min="0.1"></label>
+          <label class="f">扩容水位 (0~1)<input id="cfgHWM" type="number" step="0.05" min="0.1" max="0.99"></label>
+          <label class="f">每次扩容比例<input id="cfgRatio" type="number" step="0.05" min="0.05" max="5"></label>
+          <button class="btn" id="btnCfg">应用配置</button>
+        </div>
+        <div class="note">用量越过水位且仍有备用盘时自动扩一截（新盘容量 = 当前容量 × 扩容比例）；备用盘用完后才报严重告警。</div>
+      </div>
+      <div class="card">
+        <h2>💽 存储池磁盘 <span class="hint">新空间按各盘剩余比例加权摊开</span></h2>
+        <div class="disk-grid" id="diskBox"></div>
+      </div>
+      <div class="card">
+        <h2>🎬 模拟脚本进度 <span class="hint" id="scriptStepName"></span></h2>
+        <div class="progress-script"><i id="scriptBar" style="width:0%"></i></div>
+        <div class="kv" id="scriptKV"></div>
+      </div>
+    </div>
+  </div>
+
+  <footer>
+    Go 单进程实现：<code>internal/store</code> 块存储引擎 · <code>internal/scenario</code> 固定种子场景 · <code>internal/selftest</code> 逐块比对自测 · <code>internal/web</code> 控制台<br>
+    自测命令：<code>go run ./cmd/selftest</code>　服务启动：<code>go run ./cmd/blkstore -addr :8080</code>　测试：<code>go test ./...</code>
+  </footer>
+</div>
+
+<!-- 新建/调大卷弹窗 -->
+<div class="modal-mask" id="volModal">
+  <div class="modal">
+    <h3 id="volModalTitle">新建卷</h3>
+    <div class="form-grid">
+      <label class="f" style="grid-column:1/-1">卷名称<input id="fName" placeholder="例如：应急广播-备份卷"></label>
+      <label class="f">所属系统
+        <select id="fSystem">
+          <option>播出</option><option>制作</option><option>收录</option><option>应急广播</option><option>其他</option>
+        </select>
+      </label>
+      <label class="f">声称容量 (MiB)<input id="fClaim" type="number" value="16" min="1"></label>
+      <label class="f" id="unitWrap">分配单位
+        <select id="fUnit">
+          <option value="512">512 B（最省空间）</option>
+          <option value="1024">1 KiB</option>
+          <option value="4096" selected>4 KiB（默认）</option>
+          <option value="16384">16 KiB</option>
+          <option value="65536">64 KiB</option>
+          <option value="262144">256 KiB</option>
+          <option value="1048576">1 MiB（最省管理开销）</option>
+        </select>
+      </label>
+      <label class="f checkline" id="guarWrap"><input type="checkbox" id="fGuar"> 全量保障模式<br><span style="color:var(--faint);font-weight:400">每次写前确认池能撑住整卷声称</span></label>
+    </div>
+    <div class="modal-foot">
+      <button class="btn ghost" id="volCancel">取消</button>
+      <button class="btn primary" id="volSubmit">提交</button>
+    </div>
+  </div>
+</div>
+
+<!-- 自测报告弹窗 -->
+<div class="modal-mask" id="suiteModal">
+  <div class="modal wide">
+    <h3>固定种子自测报告 <span id="suiteHead"></span></h3>
+    <div id="suiteBody"><div class="note">正在运行：主场景 147 步逐块读回比对 + 保障准入 + 记账满 + 比例摊盘 + 单位对比，约数秒…</div></div>
+    <div class="modal-foot"><button class="btn primary" id="suiteClose">关闭</button></div>
+  </div>
+</div>
+
+<div class="toasts" id="toasts"></div>
+
+<script>
+"use strict";
+/* ---------------- 基础工具 ---------------- */
+const $ = (id) => document.getElementById(id);
+function esc(s){return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
+function fmtBytes(b){
+  if(b===null||b===undefined) return "-";
+  b=Number(b); if(!isFinite(b)) return "-";
+  const u=["B","KiB","MiB","GiB","TiB","PiB"]; let i=0,v=b;
+  while(Math.abs(v)>=1024&&i<u.length-1){v/=1024;i++;}
+  return (i===0? v.toFixed(0) : v>=100? v.toFixed(1) : v.toFixed(2))+" "+u[i];
+}
+function fmtPct(x,d=1){return (x*100).toFixed(d)+"%";}
+function fmtTime(ms){try{return new Date(ms).toLocaleTimeString("zh-CN",{hour12:false});}catch(e){return "";}}
+function toast(msg,type="info"){
+  const t=document.createElement("div"); t.className="toast "+type; t.textContent=msg;
+  $("toasts").appendChild(t); setTimeout(()=>{t.style.opacity="0";t.style.transition=".4s";setTimeout(()=>t.remove(),420);},4200);
+}
+async function api(path,opts){
+  const res=await fetch(path,opts);
+  let data=null; try{data=await res.json();}catch(e){}
+  if(!res.ok){ const m=(data&&data.error)||("HTTP "+res.status); const e=new Error(m); e.status=res.status; e.data=data; throw e; }
+  return data;
+}
+function post(path,body){return api(path,{method:"POST",headers:{"Content-Type":"application/json"},body:body?JSON.stringify(body):"{}"});}
+
+/* ---------------- 全局状态 ---------------- */
+let STATE=null;
+const hiddenVol=new Set();
+let modalMode="create", modalId=null;
+
+/* ---------------- KPI ---------------- */
+function renderKPIs(s){
+  const p=s.pool, cfg=s.config;
+  const ocCls = p.overcommitRatio>p.maxOvercommit? "crit": (p.overcommitRatio>p.maxOvercommit*0.85? "warn":"ok");
+  const useCls = p.usageRatio>=p.highWatermark? "crit": (p.usageRatio>=p.highWatermark*0.9? "warn":"");
+  const metaCls = p.metaRatio>=1? "crit": (p.metaRatio>=p.metaHighWater? "warn":"ok");
+  const hwmMark = (p.highWatermark*100).toFixed(0);
+  $("kpis").innerHTML = `
+    <div class="kpi"><div class="label">🗄 存储池总容量</div><div class="value">${fmtBytes(p.capacity)}</div>
+      <div class="sub">${p.disks.length} 块在线盘 · 备用盘 ${p.sparesLeft}/${p.spareTotal}</div><div class="ico">💾</div></div>
+    <div class="kpi ${useCls}"><div class="label">📦 已用空间</div><div class="value">${fmtBytes(p.used)}</div>
+      <div class="sub">数据 ${fmtBytes(p.dataUsed)} · 记账 ${fmtBytes(p.metaUsed)}</div>
+      <div class="bar ${useCls}"><i style="width:${Math.min(100,p.usageRatio*100)}%"></i><span class="mark" style="left:${hwmMark}%"></span></div>
+      <div class="sub">使用率 ${fmtPct(p.usageRatio)} · 扩容水位 ${hwmMark}%</div></div>
+    <div class="kpi ok"><div class="label">✅ 可用空间</div><div class="value">${fmtBytes(p.free)}</div>
+      <div class="sub">回收释放实时反映在此</div><div class="ico">🟢</div></div>
+    <div class="kpi ${ocCls}"><div class="label">⚖️ 超配比例</div><div class="value">${p.overcommitRatio.toFixed(2)}×</div>
+      <div class="sub">各卷声称 ${fmtBytes(p.overcommitClaimed)} / 上限 ${p.maxOvercommit.toFixed(1)}× = ${fmtBytes(p.overcommitCeiling)}</div>
+      <div class="bar ${ocCls==="crit"?"crit":ocCls==="warn"?"warn":""}"><i style="width:${Math.min(100,p.overcommitRatio/p.maxOvercommit*100)}%"></i></div></div>
+    <div class="kpi ${p.sparesLeft===0&&p.usageRatio>=p.highWatermark?"crit":""}"><div class="label">🚀 自动扩容</div><div class="value">${p.expansions} 次</div>
+      <div class="sub">每次 +${(cfg.expandRatio*100).toFixed(0)}% 当前容量 · 剩余备用盘 ${p.sparesLeft}</div><div class="ico">📈</div></div>
+    <div class="kpi ${metaCls}"><div class="label">🧾 记账空间</div><div class="value">${fmtPct(p.metaRatio,1)}</div>
+      <div class="sub">${fmtBytes(p.metaUsed)} / 配额 ${fmtBytes(p.metaCapacity)}</div>
+      <div class="bar ${metaCls}"><i style="width:${Math.min(100,p.metaRatio*100)}%"></i></div>
+      <div class="sub">高水位 ${fmtPct(p.metaHighWater,0)} · 满了拒新记账但旧数据可读</div></div>`;
+}
+
+/* ---------------- 告警 / 事件 / 磁盘 / 脚本 ---------------- */
+function renderAlarms(s){
+  const alarms=s.alarms||[];
+  const box=$("alarmBox");
+  if(!alarms.length){ box.innerHTML=`<div class="ok-line">✅ 当前无活动告警，存储池运行正常</div>`; }
+  else box.innerHTML=alarms.map(a=>`
+    <div class="alarm ${a.level}">
+      <div class="t">${a.level==="critical"?"🔴":"🟡"} ${esc(a.title)}<span class="tm">${fmtTime(a.raisedAt)} · ×${a.count}</span></div>
+      <div class="m">${esc(a.message)}</div>
+    </div>`).join("");
+  const strip=$("alarmStrip");
+  const crit=alarms.filter(a=>a.level==="critical");
+  if(crit.length){ strip.innerHTML=`<div class="alarm critical" style="display:flex;gap:12px;align-items:center">
+      <span style="font-size:20px">🚨</span><div><b>严重告警：</b>${crit.map(a=>esc(a.title)).join("；")}
+      <div style="color:var(--muted);font-size:12.5px">${esc(crit[0].message)}</div></div></div>`; }
+  else if(alarms.some(a=>a.level==="warn")){ strip.innerHTML=`<div class="alarm warn"><b>⚠️ 预警：</b>${esc(alarms.find(a=>a.level==="warn").title)}（详见右侧告警面板）</div>`; }
+  else strip.innerHTML="";
+}
+function renderEvents(s){
+  $("eventBox").innerHTML=(s.events||[]).slice(0,80).map(e=>{
+    const color={warn:"var(--amber)",critical:"var(--red)",info:"var(--cyan)"}[e.level]||"var(--muted)";
+    return `<div class="event"><span class="time">${fmtTime(e.time)}</span><span class="k badge gray" style="color:${color};border-color:${color}55">${esc(e.kind)}</span><span class="msg">${esc(e.message)}</span></div>`;
+  }).join("");
+}
+function renderDisks(s){
+  $("diskBox").innerHTML=(s.pool.disks||[]).map(d=>{
+    const cls=d.usedRatio>=0.95?"crit":d.usedRatio>=0.8?"warn":"";
+    return `<div class="disk">
+      <div class="dh"><span>💽 ${esc(d.id)}</span><span class="badge ${cls==="crit"?"red":cls==="warn"?"amber":"blue"}">${fmtPct(d.usedRatio)}</span></div>
+      <div class="bar ${cls}"><i style="width:${Math.min(100,d.usedRatio*100)}%"></i></div>
+      <div class="ds"><span>已用 ${fmtBytes(d.used)}</span><span>剩余 ${fmtBytes(d.free)}</span></div>
+      <div class="ds"><span>容量 ${fmtBytes(d.cap)}</span></div>
+    </div>`;
+  }).join("");
+}
+function renderJobs(s){
+  const jobs=(s.jobs||[]).filter(j=>!j.done);
+  $("jobsBox").innerHTML=jobs.map(j=>`
+    <div class="job">
+      <div class="jh"><span>♻️ 正在后台释放：${esc(j.volumeName)}</span><span class="badge amber">${fmtPct(j.progress)}</span></div>
+      <div class="bar warn"><i style="width:${j.progress*100}%"></i></div>
+      <div class="js">已释放 ${j.releasedUnits}/${j.totalUnits} 块 · 已归还 ${fmtBytes(j.freedBytes)} / 共 ${fmtBytes(j.totalBytes)}（删除操作已立即返回，可用空间随批次如实增长）</div>
+    </div>`).join("");
+}
+function renderSim(sim){
+  const dot=$("simDot"), txt=$("simText"), btnPause=$("btnPause");
+  dot.className="dot";
+  if(sim.verifyProblems&&sim.verifyProblems.length){ dot.classList.add("err"); txt.textContent="实时自检发现不一致"; }
+  else if(sim.paused){ dot.classList.add("paused"); txt.textContent=`已暂停 · 脚本 ${sim.step}/${sim.totalSteps}`; }
+  else if(sim.running){ dot.classList.add("live"); txt.textContent=`模拟运行中 · 脚本 ${sim.step}/${sim.totalSteps} · 节拍 ${sim.tick}`; }
+  else { txt.textContent="模拟未运行"; }
+  btnPause.textContent = sim.paused? "▶ 继续":"⏸ 暂停";
+  const pct=sim.totalSteps? sim.step/sim.totalSteps*100:0;
+  $("scriptBar").style.width=pct+"%";
+  $("scriptStepName").textContent = sim.lastStep? `当前步骤：${sim.lastStep.index}. ${sim.lastStep.name} — ${sim.lastStep.ok?"✓":"✗"}` : "";
+  $("scriptKV").innerHTML =
+    `<span>固定种子 ${20261202}</span><span>节拍 ${sim.intervalMs}ms</span><span>每拍回收 ${sim.reclaimBatch} 块</span>`+
+    (sim.lastStep? `<span style="max-width:100%">${esc(sim.lastStep.detail||"")}</span>`:"")+
+    (sim.ambientWrites? `<span>脚本结束后环境写 ${sim.ambientWrites} 次</span>`:"");
+  if(sim.verifyProblems&&sim.verifyProblems.length){
+    toast("实时模拟账本校验发现问题: "+sim.verifyProblems[0].slice(0,120),"err");
+  }
+}
+
+/* ---------------- 卷表 ---------------- */
+const SYS_COLOR={"播出":"purple","制作":"blue","收录":"cyan","应急广播":"red","其他":"gray"};
+function renderVolumes(s){
+  const body=$("volBody");
+  body.innerHTML=(s.volumes||[]).map(v=>{
+    const sc=SYS_COLOR[v.system]||"gray";
+    const util=Math.min(100,v.utilization*100);
+    const barCls=v.utilization>0.9?"crit":v.utilization>0.6?"warn":"";
+    const status = !v.active? `<span class="badge amber">删除释放中</span>`
+      : v.guaranteed? `<span class="badge purple">🛡 全量保障</span>` : `<span class="badge green">薄置备</span>`;
+    return `<tr data-id="${v.id}">
+      <td><div class="vol-name">${esc(v.name)}</div><div class="vol-sub">${esc(v.id)} · ${esc(v.system)}系统 · 创建 ${fmtTime(v.createdAt)}</div></td>
+      <td>${status}</td>
+      <td class="mono">${fmtBytes(v.unit)}<div class="vol-sub">${v.usedUnits} 块已分配</div></td>
+      <td class="mono"><b>${fmtBytes(v.claimed)}</b><div class="vol-sub">物理上限 ${fmtBytes(v.physCap)}</div></td>
+      <td class="mono"><b>${fmtBytes(v.used)}</b>
+        <div class="bar mini-bar ${barCls}"><i style="width:${util}%"></i></div>
+        <div class="vol-sub">占声称 ${fmtPct(v.utilization)}</div></td>
+      <td><div class="acts">
+        <button class="btn sm" data-act="write" data-id="${v.id}" data-name="${esc(v.name)}">✍ 随机写</button>
+        <button class="btn sm" data-act="resize" data-id="${v.id}" data-name="${esc(v.name)}" data-claim="${v.claimed}">⤢ 调容</button>
+        <button class="btn sm danger" data-act="delete" data-id="${v.id}" data-name="${esc(v.name)}">🗑 删除</button>
+      </div></td>
+    </tr>`;
+  }).join("") || `<tr><td colspan="6" style="text-align:center;color:var(--faint);padding:26px">暂无卷（可新建，或重置脚本让模拟重新建卷）</td></tr>`;
+}
+
+/* ---------------- 图表 ---------------- */
+function setupCanvas(cv){
+  const dpr=window.devicePixelRatio||1;
+  const w=cv.clientWidth||cv.parentElement.clientWidth-32;
+  const h=250;
+  cv.width=Math.round(w*dpr); cv.height=Math.round(h*dpr);
+  const ctx=cv.getContext("2d"); ctx.setTransform(dpr,0,0,dpr,0,0);
+  return {ctx,w,h};
+}
+function drawChart(cv, series, opts={}){
+  const {ctx,w,h}=setupCanvas(cv);
+  ctx.clearRect(0,0,w,h);
+  const padL=58,padR=14,padT=14,padB=24;
+  const iw=w-padL-padR, ih=h-padT-padB;
+  const all=series.flatMap(s=>s.points.map(p=>p.y)).filter(y=>y!=null&&isFinite(y));
+  if(!all.length){ ctx.fillStyle="#64789c"; ctx.font="12px sans-serif"; ctx.fillText("暂无趋势数据",padL+10,padT+30); return; }
+  let ymax=Math.max(...all)*(opts.yPad??1.12); if(ymax<=0)ymax=1;
+  let ymin=0;
+  if(opts.autoMin){ ymin=Math.min(...all)*0.9; }
+  const t0=Math.min(...series.flatMap(s=>s.points.map(p=>p.t)));
+  const t1=Math.max(...series.flatMap(s=>s.points.map(p=>p.t)));
+  const tx=t=> t1===t0? padL+iw/2 : padL+(t-t0)/(t1-t0)*iw;
+  const ty=y=> padT+ih-(y-ymin)/(ymax-ymin||1)*ih;
+  // grid + y labels
+  ctx.strokeStyle="rgba(147,167,198,.14)"; ctx.fillStyle="#64789c"; ctx.font="10.5px sans-serif"; ctx.lineWidth=1;
+  for(let i=0;i<=4;i++){ const yv=ymin+(ymax-ymin)*i/4; const y=ty(yv);
+    ctx.beginPath(); ctx.moveTo(padL,y); ctx.lineTo(padL+iw,y); ctx.stroke();
+    ctx.textAlign="right"; ctx.fillText(opts.yFmt?opts.yFmt(yv):String(Math.round(yv)), padL-7, y+3); }
+  // x labels (time)
+  ctx.textAlign="center";
+  for(let i=0;i<=4;i++){ const t=t0+(t1-t0)*i/4; const x=tx(t);
+    ctx.fillText(fmtTime(t), x, h-7); }
+  // series
+  for(const s of series){
+    if(!s.points.length) continue;
+    ctx.lineWidth=s.width||2; ctx.strokeStyle=s.color; ctx.fillStyle=s.color;
+    if(s.area){
+      const grad=ctx.createLinearGradient(0,padT,0,padT+ih);
+      grad.addColorStop(0,s.color+"55"); grad.addColorStop(1,s.color+"05");
+      ctx.beginPath();
+      s.points.forEach((p,i)=>{ const x=tx(p.t),y=ty(p.y); i?ctx.lineTo(x,y):ctx.moveTo(x,y); });
+      ctx.lineTo(tx(s.points[s.points.length-1].t),padT+ih); ctx.lineTo(tx(s.points[0].t),padT+ih); ctx.closePath();
+      ctx.fillStyle=grad; ctx.fill();
+      ctx.strokeStyle=s.color; ctx.beginPath();
+      s.points.forEach((p,i)=>{ const x=tx(p.t),y=ty(p.y); i?ctx.lineTo(x,y):ctx.moveTo(x,y); });
+      ctx.stroke();
+    } else if(s.step){
+      ctx.beginPath();
+      s.points.forEach((p,i)=>{ const x=tx(p.t),y=ty(p.y);
+        if(i===0) ctx.moveTo(x,y); else { const px=tx(s.points[i-1].t); ctx.lineTo(x,ty(s.points[i-1].y)); ctx.lineTo(x,y); } });
+      ctx.stroke();
+    } else {
+      ctx.beginPath();
+      s.points.forEach((p,i)=>{ const x=tx(p.t),y=ty(p.y); i?ctx.lineTo(x,y):ctx.moveTo(x,y); });
+      ctx.stroke();
+    }
+    if(s.dot){ const last=s.points[s.points.length-1]; ctx.beginPath(); ctx.arc(tx(last.t),ty(last.y),3.2,0,7); ctx.fill(); }
+  }
+}
+const VOL_COLORS=["#a78bfa","#3b82f6","#22d3ee","#f472b6","#34d399","#fbbf24","#f87171","#60a5fa"];
+function renderCharts(s){
+  const smp=s.pool.samples||[];
+  $("poolLegend").innerHTML =
+    `<span class="chip"><i style="background:#93a7c6"></i>池总容量(含扩容)</span>`+
+    `<span class="chip"><i style="background:#3b82f6"></i>已用(数据+记账)</span>`+
+    `<span class="chip"><i style="background:#22d3ee"></i>数据占用</span>`;
+  drawChart($("poolChart"),[
+    {name:"cap",color:"#93a7c6",points:smp.map(p=>({t:p.t,y:p.cap})),step:true,width:1.6},
+    {name:"used",color:"#3b82f6",points:smp.map(p=>({t:p.t,y:p.used})),area:true,width:2.2,dot:true},
+    {name:"data",color:"#22d3ee",points:smp.map(p=>({t:p.t,y:p.dataUsed})),width:1.8},
+  ],{yFmt:fmtBytes});
+
+  const vols=(s.volumes||[]).filter(v=>v.active);
+  $("volLegend").innerHTML = vols.map((v,i)=>{
+    const c=VOL_COLORS[i%VOL_COLORS.length]; const off=hiddenVol.has(v.id);
+    return `<span class="chip ${off?"off":""}" data-vid="${v.id}"><i style="background:${c}"></i>${esc(v.name)}（${fmtBytes(v.used)}）</span>`;
+  }).join("");
+  const series=vols.map((v,i)=>({
+    name:v.id, color:VOL_COLORS[i%VOL_COLORS.length],
+    points:(v.trend||[]).map(p=>({t:p.t,y:p.used})), width:2, dot:true,
+  })).filter(x=>!hiddenVol.has(x.name));
+  drawChart($("volChart"),series,{yFmt:fmtBytes});
+}
+$("volLegend").addEventListener("click",e=>{
+  const chip=e.target.closest(".chip"); if(!chip||!chip.dataset.vid) return;
+  const id=chip.dataset.vid; hiddenVol.has(id)?hiddenVol.delete(id):hiddenVol.add(id);
+  if(STATE) renderCharts(STATE.snapshot);
+});
+let resizeTimer; window.addEventListener("resize",()=>{clearTimeout(resizeTimer);setTimeout(()=>{if(STATE)renderCharts(STATE.snapshot);},200);});
+
+/* ---------------- 总渲染 ---------------- */
+function renderAll(){
+  const s=STATE.snapshot, sim=STATE.sim;
+  renderKPIs(s); renderAlarms(s); renderEvents(s); renderDisks(s);
+  renderJobs(s); renderVolumes(s); renderCharts(s); renderSim(sim);
+  // 配置输入仅在未聚焦时回填，避免打断输入
+  if(document.activeElement!==$("cfgOC")) $("cfgOC").value=s.config.maxOvercommit;
+  if(document.activeElement!==$("cfgHWM")) $("cfgHWM").value=s.config.highWatermark;
+  if(document.activeElement!==$("cfgRatio")) $("cfgRatio").value=s.config.expandRatio;
+}
+async function refresh(){
+  try{ STATE=await api("/api/state"); renderAll(); $("simDot").classList.remove("err"); }
+  catch(e){ $("simDot").className="dot err"; $("simText").textContent="API 连接失败"; }
+}
+setInterval(refresh,1500); refresh();
+
+/* ---------------- 卷操作（事件委托） ---------------- */
+$("volBody").addEventListener("click",async e=>{
+  const btn=e.target.closest("button[data-act]"); if(!btn) return;
+  const id=btn.dataset.id, act=btn.dataset.act, name=btn.dataset.name;
+  try{
+    if(act==="write"){
+      const r=await post(`/api/volumes/${id}/write`,{size:65536});
+      toast(`已向「${name}」随机写入 ${fmtBytes(r.bytes)} @ ${fmtBytes(r.offset)}`,"ok");
+    }else if(act==="delete"){
+      if(!confirm(`确认删除卷「${name}」？\n删除操作立即返回，卷内块将在后台逐批释放，池可用空间会随释放如实回升。`)) return;
+      const r=await post(`/api/volumes/${id}/delete`);
+      toast(`「${name}」已删除，后台回收任务 ${r.job.id}（${r.job.totalUnits} 块）`,"warn");
+    }else if(act==="resize"){
+      openResize(id,name,Number(btn.dataset.claim)); return;
+    }
+    refresh();
+  }catch(err){ toast(err.message,"err"); }
+});
+
+/* ---------------- 弹窗：新建/调容 ---------------- */
+const volModal=$("volModal");
+function openCreate(){ modalMode="create"; modalId=null; $("volModalTitle").textContent="新建卷（受超配比例上限约束）";
+  $("fName").value=""; $("fSystem").value="应急广播"; $("fClaim").value="16"; $("fUnit").value="4096"; $("fGuar").checked=false;
+  $("unitWrap").style.display=""; $("guarWrap").style.display=""; volModal.classList.add("show"); setTimeout(()=>$("fName").focus(),50); }
+function openResize(id,name,claimed){ modalMode="resize"; modalId=id; $("volModalTitle").textContent=`调大/调小卷：${name}`;
+  $("fName").value=name; $("fName").disabled=true; $("fSystem").value="其他"; $("fClaim").value=(claimed/(1<<20)).toFixed(2);
+  $("unitWrap").style.display="none"; $("guarWrap").style.display="none"; volModal.classList.add("show"); setTimeout(()=>$("fClaim").focus(),50); }
+function closeModal(){ volModal.classList.remove("show"); $("fName").disabled=false; }
+$("btnCreate").onclick=openCreate;
+$("volCancel").onclick=closeModal;
+volModal.addEventListener("click",e=>{ if(e.target===volModal) closeModal(); });
+$("volSubmit").onclick=async()=>{
+  const claimMiB=parseFloat($("fClaim").value);
+  if(!(claimMiB>0)){ toast("请输入有效的容量(MiB)","err"); return; }
+  try{
+    if(modalMode==="create"){
+      const body={name:$("fName").value.trim()||`卷-${Date.now()}`, system:$("fSystem").value,
+        claimedMiB:claimMiB, unitBytes:Number($("fUnit").value), guaranteed:$("fGuar").checked};
+      const r=await post("/api/volumes",body);
+      toast(`卷「${r.volume.name}」创建成功：声称 ${fmtBytes(r.volume.claimed)} / 单位 ${fmtBytes(r.volume.unit)}`,"ok");
+    }else{
+      const r=await post(`/api/volumes/${modalId}/resize`,{claimedMiB:claimMiB});
+      toast(`卷容量已调整为 ${fmtBytes(r.volume.claimed)}`,"ok");
+    }
+    closeModal(); refresh();
+  }catch(err){ toast(err.message,"err"); }
+};
+
+/* ---------------- 策略配置 ---------------- */
+$("btnCfg").onclick=async()=>{
+  const body={maxOvercommit:parseFloat($("cfgOC").value), highWatermark:parseFloat($("cfgHWM").value), expandRatio:parseFloat($("cfgRatio").value)};
+  try{ await post("/api/config",body); toast("策略已更新并生效","ok"); refresh(); }
+  catch(e){ toast(e.message,"err"); }
+};
+
+/* ---------------- 模拟控制 ---------------- */
+$("btnPause").onclick=async()=>{
+  const paused=STATE&&STATE.sim.paused;
+  await post("/api/sim/control",{action:paused?"resume":"pause"}); refresh();
+};
+$("btnStep").onclick=async()=>{ await post("/api/sim/control",{action:"step"}); refresh(); };
+$("btnReset").onclick=async()=>{
+  if(!confirm("重置固定种子脚本与存储池？当前网页上手动创建的卷也会清空。")) return;
+  await post("/api/sim/control",{action:"reset"}); toast("脚本与存储池已重置","ok"); refresh();
+};
+
+/* ---------------- 单位对比 ---------------- */
+$("btnCompare").onclick=async()=>{
+  const btn=$("btnCompare"); btn.disabled=true; btn.textContent="对比计算中…";
+  try{
+    const rep=await post("/api/compare",{rangeMiB:Number($("cmpRange").value)||32,writes:Number($("cmpWrites").value)||240,seed:Number($("cmpSeed").value)||20261202});
+    renderCompare(rep);
+  }catch(e){ toast("对比失败: "+e.message,"err"); }
+  finally{ btn.disabled=false; btn.textContent="运行对比"; }
+};
+function renderCompare(rep){
+  const maxAlloc=Math.max(...rep.trials.map(t=>t.allocatedData),1);
+  const rows=rep.trials.map(t=>{
+    const w=Math.max(2,t.allocatedData/maxAlloc*100);
+    return `<div class="cmp-row">
+      <div><b>${fmtBytes(t.unit)}</b></div>
+      <div class="cmp-track"><div class="cmp-fill" style="width:${w}%">${fmtBytes(t.allocatedData)}</div></div>
+      <div class="cmp-meta cv">${t.unitsTouched} 块 · 放大 <b>${t.amplification.toFixed(2)}×</b> · 浪费 ${fmtBytes(t.wasteBytes)} · ${t.readVerified?"<span class='suite-pass'>读回✓</span>":"<span class='suite-fail'>读回✗</span>"}</div>
+    </div>`;
+  }).join("");
+  const table=`<div class="tbl-scroll" style="margin-top:14px"><table>
+    <thead><tr><th>分配单位</th><th>触及单位数</th><th>数据实占</th><th>记账占用</th><th>相对触及浪费</th><th>放大倍数</th><th>读回校验</th></tr></thead>
+    <tbody>${rep.trials.map(t=>`<tr><td class="mono">${fmtBytes(t.unit)}</td><td class="mono">${t.unitsTouched}</td><td class="mono"><b>${fmtBytes(t.allocatedData)}</b></td><td class="mono">${fmtBytes(t.metaBytes)}</td><td class="mono">${fmtBytes(t.wasteBytes)}</td><td class="mono">${t.amplification.toFixed(3)}×</td><td>${t.readVerified?'<span class="badge green">一致</span>':'<span class="badge red">不一致</span>'}</td></tr>`).join("")}</tbody></table></div>`;
+  $("cmpResult").innerHTML=`
+    <div class="note" style="margin-top:0">同一写入计划：逻辑范围 <b>${fmtBytes(rep.rangeBytes)}</b>，${rep.writes} 次写，写入字节合计 ${fmtBytes(rep.writtenBytes)}，区间去重触及 <b>${fmtBytes(rep.touchedBytes)}</b>。${rep.ok?"<span class='suite-pass'> 全部试验读回与稠密参照一致、账本核对通过。</span>":"<span class='suite-fail'> 存在问题: "+esc(rep.problems.join("; "))+"</span>"}</div>
+    <div class="cmp-bars">${rows}</div>${table}`;
+}
+
+/* ---------------- 自测报告 ---------------- */
+$("btnSelftest").onclick=async()=>{
+  const btn=$("btnSelftest"); btn.disabled=true; btn.textContent="自测运行中…";
+  $("suiteModal").classList.add("show");
+  $("suiteHead").textContent="(运行中)";
+  $("suiteBody").innerHTML=`<div class="note">正在执行固定种子套件：主场景每一步后读回每个卷每个块并与不做空间节省的稠密参照比对，同时核对存储池账目与卷实际块数；另含保障模式、记账满、比例摊盘、单位对比。预计数秒…</div>`;
+  try{
+    const rep=await post("/api/selftest",{});
+    renderSuite(rep);
+  }catch(e){
+    $("suiteHead").innerHTML=`<span class="suite-fail">执行失败</span>`;
+    $("suiteBody").innerHTML=`<pre style="color:var(--red);white-space:pre-wrap">${esc(e.message)}</pre>`;
+  }finally{ btn.disabled=false; btn.textContent="✔ 运行固定种子自测"; }
+};
+$("suiteClose").onclick=()=>$("suiteModal").classList.remove("show");
+$("suiteModal").addEventListener("click",e=>{ if(e.target===$("suiteModal")) $("suiteModal").classList.remove("show"); });
+function renderSuite(rep){
+  $("suiteHead").innerHTML = rep.ok? `<span class="suite-pass">✔ 全部通过</span>` : `<span class="suite-fail">✗ 存在失败</span>`;
+  const summary=`
+    <div class="kv" style="margin:0 0 14px">
+      <span>运行时间 ${esc(rep.ranAt)}</span><span>种子 ${rep.seed}</span>
+      <span>脚本步骤 ${rep.totalSteps}</span><span>读回检查点 ${rep.totalCheckpoints}</span>
+      <span>累计比对 ${fmtBytes(rep.totalBytesCompared)}</span><span>逻辑块 ${rep.totalBlocksRead.toLocaleString()}</span>
+    </div>`;
+  const scns=rep.scenarios.map(sc=>{
+    let cmp="";
+    if(sc.compare){
+      cmp=`<table style="margin:8px 0"><thead><tr><th>单位</th><th>块数</th><th>实占</th><th>放大</th><th>读回</th></tr></thead><tbody>`+
+        sc.compare.trials.map(t=>`<tr><td>${fmtBytes(t.unit)}</td><td>${t.unitsTouched}</td><td>${fmtBytes(t.allocatedData)}</td><td>${t.amplification.toFixed(2)}×</td><td>${t.readVerified?'✓':'✗'}</td></tr>`).join("")+
+        `</tbody></table>`;
+    }
+    const steps=(sc.steps||[]).map(st=>`<tr><td class="mono">${st.index}</td><td>${esc(st.name)}</td><td>${st.ok?'<span class="suite-pass">✓</span>':'<span class="suite-fail">✗</span>'}</td><td style="color:var(--muted)">${esc(st.detail||"")}</td></tr>`).join("");
+    return `<details class="scn" ${sc.ok?"":"open"}>
+      <summary><span class="badge ${sc.ok?"green":"red"}">${sc.ok?"PASS":"FAIL"}</span>
+        <b>${esc(sc.name)}</b><span style="margin-left:auto;color:var(--faint);font-size:12px">${sc.checkpoints} 检查点 · ${fmtBytes(sc.bytesCompared)}</span></summary>
+      <div class="body">
+        ${sc.detail?`<div class="note" style="margin:0 0 8px;color:var(--text)">${esc(sc.detail)}</div>`:""}
+        ${cmp}
+        ${sc.problems&&sc.problems.length?`<pre style="color:var(--red);white-space:pre-wrap;font-size:12px">${esc(sc.problems.join("\n"))}</pre>`:""}
+        ${steps?`<div class="tbl-scroll"><table><thead><tr><th>#</th><th>步骤</th><th>结果</th><th>明细</th></tr></thead><tbody>${steps}</tbody></table></div>`:""}
+      </div></details>`;
+  }).join("");
+  const problems=rep.problems&&rep.problems.length?`<pre style="color:var(--red);white-space:pre-wrap">${esc(rep.problems.join("\n"))}</pre>`:"";
+  $("suiteBody").innerHTML=summary+scns+problems;
+}
+</script>
+</body>
+</html>
